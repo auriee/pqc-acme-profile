@@ -1,6 +1,6 @@
 ---
-title: "Quantum-Ready ACME Mechanism"
-abbrev: "Quantum-Ready ACME Mechanism"
+title: "Post-Quantum Algorithm Agility for ACME"
+abbrev: "PQ Algorithm Agility for ACME"
 category: std
 
 docname: draft-ar-acme-pqc-tlsjws-02
@@ -43,100 +43,97 @@ author:
     email: "k.tirumaleswar_reddy@nokia.com"
 
 normative:
-    RFC8737:
-    RFC8446:
-    RFC9794:
-    RFC8555:
     RFC2119:
     RFC8174:
-    RFC7515:
+    RFC8555:
     RFC7518:
-    RFC9964:
-    I-D.ietf-uta-pqc-app:
-    I-D.ietf-jose-pq-composite-sigs:
-    I-D.ietf-cose-sphincs-plus:
+    IANA-JOSE:
+      title: "JSON Web Signature and Encryption Algorithms"
+      target: https://www.iana.org/assignments/jose
+      author:
+        - org: IANA
+      date: false
 informative:
-  FIPS-140-3:
-     title: "Security Requirements for Cryptographic Modules"
-     target: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.140-3.pdf
-     date: false
-     author:
-        - org: National Institute of Standards and Technology (NIST)
-  RFC9958:
-  I-D.reddy-pquip-pqc-signature-migration:
+    RFC7515:
+    RFC8037:
+    RFC8446:
+    RFC9847:
+    RFC9958:
+    IANA-TLS:
+      title: "Transport Layer Security (TLS) Parameters"
+      target: https://www.iana.org/assignments/tls-parameters
+      author:
+        - org: IANA
+      date: false
 
 
 --- abstract
 
-This document updates RFC 8555 (ACME) to specify post-quantum and PQ/T hybrid cryptographic requirements for quantum-ready deployments. The Automatic Certificate Management Environment (ACME) automates certificate issuance, validation, and management over HTTPS using JSON Web Signatures (JWS) to authenticate client request payloads. Current ACME deployments rely on traditional public-key algorithms in both JWS and TLS, which are vulnerable to attacks from Cryptographically Relevant Quantum Computers (CRQCs). This specification defines PQC or PQ/T hybrid TLS 1.3 key establishment and specifies PQC or PQ/T authentication mechanisms for JWS and TLS under the quantum-ready ACME mechanism. This specification enables ACME clients and servers to achieve quantum-resistant confidentiality and authentication.
+This document updates RFC 8555 (ACME) to remove the traditional mandatory-to-implement JSON Web Signature (JWS) algorithm, which a Cryptographically Relevant Quantum Computer (CRQC) can break. ACME deployments instead adopt post-quantum (PQ) and post-quantum/traditional (PQ/T) hybrid algorithms from the JOSE and TLS registries, with no further update to ACME.
 
 --- middle
 
 # Introduction
 
-The Automatic Certificate Management Environment (ACME {{RFC8555}}) automates certificate issuance, validation, and management over HTTPS using JSON Web Signatures (JWS) {{RFC7515}} for authenticating client requests to the Certificate Authority (CA). ACME relies on TLS to provide confidentiality, integrity, and authentication of the ACME server, ensuring secure transport of protocol messages.
+The Automatic Certificate Management Environment (ACME) {{RFC8555}} automates certificate issuance, validation, and management. ACME uses JSON Web Signatures (JWS) {{RFC7515}} to authenticate client requests to the Certificate Authority (CA), and relies on TLS {{RFC8446}} for the confidentiality and integrity of protocol messages and for authentication of the ACME server. Both depend on traditional public-key cryptography.
 
-ACME defines multiple domain control validation methods, such as HTTP-01, DNS-01, and TLS-based challenges like tls-alpn-01 {{RFC8737}}. In all cases, ACME depends on traditional public-key cryptography, both in JWS for client request authentication and in TLS for server authentication and session key establishment.
+The emergence of Cryptographically Relevant Quantum Computers (CRQCs) threatens these mechanisms. Shor's algorithm renders RSA, ECDSA, and ECDH insecure. This has three consequences for ACME:
 
-The emergence of Cryptographically Relevant Quantum Computers (CRQCs) threatens the security of these mechanisms. Quantum algorithms, such as Shor's algorithm, would render widely deployed public-key algorithms (e.g., RSA, ECDSA, and ECDH) insecure. Consequently, there is a need to transition ACME to post-quantum cryptography (PQC) to ensure long-term security.
+* An adversary with a CRQC can forge JWS signatures made with a traditional account key, impersonate the ACME client, and submit fraudulent certificate requests.
 
-This document specifies post-quantum and PQ/T hybrid signature algorithms for authentication in quantum-ready ACME deployments — covering both JWS request authentication (updating RFC 8555 Section 6.2, following the same precedent by which RFC 8555 mandated ES256) and TLS server authentication. Unless explicitly stated otherwise, all requirements in this document apply only to deployments operating under these quantum-ready mechanisms.
+* An adversary with a CRQC can impersonate the ACME server in TLS.
+
+* An adversary can record ACME traffic today and decrypt it once a CRQC is available ("Harvest Now, Decrypt Later"). This traffic carries account contact information, identifiers, and authorization state.
+
+Section 6.2 of {{RFC8555}} requires ACME servers to implement ES256 and recommends Ed25519. A CRQC breaks both. ACME servers will need to withdraw them, which RFC 8555 does not permit for ES256. Mandating a specific post-quantum algorithm in their place would require another update to ACME at each future algorithm change. This document removes the algorithm requirements from ACME. To protect against a CRQC, ACME deployments use the post-quantum (PQ) and PQ/T hybrid entries in the IANA JOSE registry for JWS request authentication, and in the IANA TLS registries for key exchange and server authentication.
+
+This document does not change ACME messages, resources, or challenge types.
 
 # Conventions and Definitions
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 {{RFC2119}} {{RFC8174}} when, and only when, they appear in all capitals, as shown here.
+{::boilerplate bcp14-tagged}
 
-This document also adopts terminology defined in {{RFC9794}}.
+This document uses the terms traditional, post-quantum (PQ), and PQ/T hybrid as described in {{RFC9958}}.
 
-For the purposes of this document, it is useful to categorize cryptographic algorithms into three distinct classes:
+# Update to Section 6.2 of RFC 8555 {#update}
 
-* Traditional Algorithm: An asymmetric cryptographic algorithm based on integer factorization, finite field discrete logarithms, or elliptic curve discrete logarithms. In the context of TLS, an example of a traditional key exchange algorithm is Elliptic Curve Diffie-Hellman (ECDH), which is almost exclusively used in its ephemeral mode, referred to as Elliptic Curve Diffie-Hellman Ephemeral (ECDHE).
+This document updates Section 6.2 of {{RFC8555}} as follows.
 
-* Post-Quantum Algorithm: An asymmetric cryptographic algorithm designed to be secure against attacks from both quantum and classical computers. An example of a post-quantum key exchange algorithm is the Module-Lattice Key Encapsulation Mechanism (ML-KEM). Such algorithms rely on mathematical problems (e.g., lattices) that are believed to be hard for both classical and CRQCs to solve efficiently.
+OLD:
 
-* Hybrid Algorithm: The distinction is made between key exchange algorithms and signature algorithms:
+> An ACME server MUST implement the "ES256" signature algorithm {{RFC7518}} and SHOULD implement the "EdDSA" signature algorithm using the "Ed25519" variant (indicated by "crv") {{RFC8037}}.
 
-  - PQ/T Hybrid Key Exchange: A key exchange mechanism that combines two component algorithms - one traditional algorithm and one post-quantum algorithm. The resulting shared secret remains secure as long as at least one of the component key exchange algorithms remains unbroken.
+NEW:
 
-  - PQ/T Hybrid Digital Signature: A multi-algorithm digital signature scheme composed of two or more component signature algorithms, where at least one is a post-quantum algorithm and at least one is a traditional algorithm.
+> An ACME server selects the JWS signature algorithms it supports from the IANA "JSON Web Signature and Encryption Algorithms" registry {{IANA-JOSE}}. The "JOSE Implementation Requirements" column of that registry indicates which algorithms to implement.
 
-* For clarity, this document uses the term PQC-only to refer exclusively to cryptographic mechanisms that contain no traditional component, and distinguishes them from PQ/T hybrid mechanisms that combine post-quantum and traditional algorithms.
+The rest of Section 6.2 of {{RFC8555}} is unchanged.
 
-* Quantum-Ready Mechanism: A deployment mechanism under which all TLS connections use post-quantum or PQ/T hybrid key exchange, and post-quantum or PQ/T hybrid authentication is supported for both TLS server authentication and JWS request authentication. Traditional-only authentication may continue to be accepted during an explicitly bounded transition period.
+Without a mandatory algorithm, a client and a server can still find an algorithm they both support. If a server rejects the JWS algorithm a client used, Section 6.2 of {{RFC8555}} requires the server to return a "badSignatureAlgorithm" error that lists the algorithms the server supports. The client then uses one of the listed algorithms for its account key.
 
-Selection of a Quantum-Ready Mechanism is a matter of deployment policy.
+# Post-Quantum Migration {#migration}
 
-## Quantum-Ready Mechanism
+## JWS Request Authentication {#jws}
 
-# TLS Server Authentication {#tls-server-authentication}
+PQ and PQ/T hybrid JWS algorithms are registered in {{IANA-JOSE}}. Algorithms registered later apply to ACME without an update to this document.
 
-Migration to post-quantum X.509 certificates is operationally complex due to the time required to establish new trust anchors, update validation infrastructure, and deploy new root certificates across clients. As noted in {{?I-D.reddy-pquip-pqc-signature-migration}}, these transitions require years of planning and must begin well before a CRQC is publicly known.
+ACME clients sign JWS requests with their account key. A client whose account uses a traditional account key changes to a PQ or PQ/T hybrid account key with the key rollover procedure in Section 7.3.5 of {{RFC8555}}, without creating a new account.
 
-For TLS server authentication, the certificate signature algorithms are governed by TLS and the issuing PKI, not by ACME. ACME deployments seeking quantum-ready server authentication follow that guidance.
+## The ACME Channel {#tls}
 
-# JWS Request Authentication {#jws-request-authentication}
-
-ACME request authentication relies on the integrity of JSON Web Signatures (JWS) {{RFC7515}} produced with the client's account key. While JWS signatures cannot be retroactively forged, an adversary with a CRQC could forge them in real time to impersonate ACME clients and submit fraudulent certificate requests. As with TLS authentication, the risk that a CRQC may be available without public disclosure means that migration must be underway before the threat materialises.
-
-This document updates Section 6.2 of {{RFC8555}}.
-
-ACME servers MAY support any JWS signature algorithm registered in the IANA "JSON Web Signature and Encryption Algorithms" registry {{RFC7518}}. These include the post-quantum and PQ/T hybrid algorithms defined in {{RFC9964}} (ML-DSA), {{!I-D.ietf-cose-sphincs-plus}} (SLH-DSA), and {{!I-D.ietf-jose-pq-composite-sigs}} (composite ML-DSA). This document does not mandate any particular algorithm or parameter set; selection is a matter of deployment and PKI policy.
-
-RFC 8555 Section 6.2 requires an ACME server to implement the ES256 signature algorithm. This document updates that requirement: an ACME server MAY choose not to implement ES256, and MAY implement any signature algorithm registered in the JOSE registry instead. A server that still implements ES256 for backward compatibility with existing clients MAY accept traditional-only JWS signatures during a transition period of its choosing.
+ACME deployments use the PQ and PQ/T hybrid entries in the IANA "TLS Supported Groups" registry for key exchange, and in the IANA "TLS SignatureScheme" registry for server authentication {{IANA-TLS}}. The "Recommended" column of these registries is defined in {{RFC9847}}.
 
 # Security Considerations
 
-The security considerations outlined in {{?RFC9958}} must be carefully evaluated and taken into account.
+Removing the algorithm requirements from {{RFC8555}} does not by itself protect an ACME deployment against a CRQC. PQ or PQ/T hybrid JWS protects ACME requests against forgery, but does not protect the ACME channel:
 
-Post-quantum algorithms selected for standardization are relatively new, and their implementations are still in the early stages of maturity. This makes them more susceptible to implementation bugs compared to the well-established and extensively tested cryptographic algorithms currently in use. Furthermore, certain deployments may need to continue using traditional algorithms to meet regulatory requirements, such as Federal Information Processing Standard (FIPS) 140-3 {{FIPS-140-3}} or Payment Card Industry (PCI) compliance. Hybrid key exchange provides a practical and flexible solution, offering protection against "Harvest Now, Decrypt Later" attacks while ensuring resilience to potential catastrophic vulnerabilities in any single algorithm. This approach allows for a gradual transition to PQC, preserving the benefits of traditional cryptosystems without requiring their immediate replacement.
+* If the TLS key exchange is traditional, an adversary can record ACME traffic and decrypt it once a CRQC is available.
 
-SLH-DSA signatures are substantially larger than ML-DSA or traditional signatures. ACME servers that accept SLH-DSA-authenticated JWS requests will have to account for the increased message size in request-size limits and resource provisioning, so that the larger signatures do not become a denial-of-service vector.
+* If TLS server authentication is traditional, an adversary with a CRQC can impersonate the ACME server in TLS.
 
-## MITM Attacks with CRQC in ACME
+A server that still accepts traditional JWS algorithms exposes only accounts that use a traditional account key. An adversary with a CRQC can forge requests for such an account, including a key rollover request that moves the account to a key the adversary controls. Accounts that use a PQ or PQ/T hybrid account key are not affected.
 
-A MITM attack can occur if an adversary possesses a CRQC capable of breaking traditional public-key signature schemes. In such a scenario, the adversary can generate forged certificates and produce valid signatures, thereby impersonating a TLS peer (server or client). Consequently, the authentication guarantees of TLS have to be considered compromised when relying solely on traditional certificate-based authentication once a CRQC is available.
-
-Organizations operating PKI infrastructures are expected to define and implement a transition strategy toward issuing PQC or PQ/T hybrid certificates, phasing out certificates that rely exclusively on traditional cryptographic algorithms within a defined migration timeline as part of their quantum-readiness posture.
+The security considerations in {{RFC9958}} apply.
 
 # IANA Considerations
 
@@ -145,5 +142,6 @@ This document has no IANA actions.
 --- back
 
 # Acknowledgements
+{:numbered="false"}
 
-This draft leverages text from {{RFC8555}}, {{RFC8737}} and {{I-D.ietf-uta-pqc-app}}.
+Thanks to Aaron Gable, Mike Ounsworth, David Benjamin, Michael Sweet, and Alexandre Augusto Giron for their reviews and discussion.
